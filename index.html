@@ -1,93 +1,1044 @@
-<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>نبض‌یار</title><style>
-body{margin:0;background:#f4f6fb;color:#172033;font-family:Tahoma,Arial}.head{padding:25px;background:linear-gradient(135deg,#171b38,#5040b5);color:white}.wrap{max-width:1100px;margin:auto}.layout{display:grid;grid-template-columns:1.15fr .85fr;gap:20px;margin:28px 16px}.card{background:white;border:1px solid #e3e7ef;border-radius:20px;padding:24px;box-shadow:0 10px 30px #2222}.inputs{display:grid;grid-template-columns:1fr 1fr;gap:20px}.field label{display:flex;justify-content:space-between;font-size:13px;font-weight:bold;margin-bottom:8px}.val{color:#5b4bdb}input{width:100%;accent-color:#5b4bdb}.limits{display:flex;justify-content:space-between;color:#999;font-size:10px}.btn{border:0;border-radius:11px;padding:12px 17px;margin-top:22px;font-weight:bold;cursor:pointer}.primary{background:#5b4bdb;color:white}.secondary{background:#eeeefe;color:#4b3fb3}.ring{width:170px;height:170px;margin:15px auto;border-radius:50%;display:grid;place-items:center;background:conic-gradient(#5b4bdb 0deg,#edf0f5 0deg);position:relative}.ring:after{content:"";position:absolute;inset:13px;background:#fff;border-radius:50%}.ring b{position:relative;z-index:1;font-size:30px}.badge{display:inline-block;padding:8px 13px;border-radius:30px;background:#eeedff;color:#4b3fb3}.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}.stat{background:#f7f8fb;padding:12px;border-radius:12px}.stat b{display:block;font-size:18px;margin-top:4px}@media(max-width:800px){.layout{grid-template-columns:1fr}}@media(max-width:540px){.inputs{grid-template-columns:1fr}}</style></head>
-<body><div class="head"><div class="wrap"><b style="font-size:25px">نبض‌یار</b><div style="opacity:.8;font-size:12px">ارزیابی آموزشی ریسک آریتمی با ۸ معیار منتخب</div></div></div><div class="wrap layout"><section class="card"><h2>تنظیم پارامترها</h2><p>برای هر معیار از نوار لغزنده استفاده کنید.</p><div id="box" class="inputs"></div><button class="btn primary" onclick="predict()">محاسبه ریسک</button><button class="btn secondary" onclick="sample()">نمونه</button><button class="btn secondary" onclick="resetAll()">بازنشانی</button></section>
-<section class="card" style="text-align:center"><h2>نتیجه مدل</h2><div id="ring" class="ring"><b id="pct">--%</b></div><span id="badge" class="badge">آماده تحلیل</span><p id="msg">مقادیر را تنظیم و تحلیل را اجرا کنید.</p><div class="stats"><div class="stat">Accuracy<b id="a">--</b></div><div class="stat">Precision<b id="p">--</b></div><div class="stat">Recall<b id="r">--</b></div><div class="stat">ROC-AUC<b id="u">--</b></div></div></section></div>
-<script>
-let M, meta={heart_rate:["ضربان قلب",40,180,"bpm"],pr_interval:["فاصله PR",80,240,"ms"],qrs_duration:["مدت QRS",50,180,"ms"],qt_interval:["فاصله QT",250,550,"ms"],rr_variability:["تغییرپذیری RR",0,120,"ms"],st_elevation:["ارتفاع ST",-2,5,"mV"],patient_age:["سن",18,90,"سال"],bmi:["BMI",15,45,"kg/m²"]};
-async function init(){M=await fetch("model/model.json").then(x=>x.json());M.features.forEach((f,i)=>{let q=meta[f],mid=(q[1]+q[2])/2,d=document.createElement("div");d.className="field";d.innerHTML=`<label><span>${q[0]} (${q[3]})</span><span id="v${i}" class="val">${mid.toFixed(1)}</span></label><input id="f${i}" type="range" min="${q[1]}" max="${q[2]}" step=".1" value="${mid}" oninput="show(${i})"><div class="limits"><span>${q[1]}</span><span>${q[2]}</span></div>`;box.appendChild(d)});a.textContent=(M.metrics.accuracy*100).toFixed(1)+"%";p.textContent=(M.metrics.precision*100).toFixed(1)+"%";r.textContent=(M.metrics.recall*100).toFixed(1)+"%";u.textContent=M.metrics.roc_auc.toFixed(3)}
-function show(i){document.getElementById("v"+i).textContent=(+document.getElementById("f"+i).value).toFixed(1)}
-function relu(x){return Math.max(0,x)}function sig(x){return 1/(1+Math.exp(-Math.max(-40,Math.min(40,x))))}
-function predict() {
-    let x = M.features.map((_, i) =>
-        +document.getElementById("f" + i).value
-    );
+```html
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    // Standardization
-    let z = x.map((v, i) =>
-        (v - M.mean[i]) / M.scale[i]
-    );
+    <title>نبض‌یار | تشخیص آموزشی آریتمی</title>
 
-    // Neural network forward pass
-    for (let l = 0; l < M.weights.length; l++) {
-        let W = M.weights[l];
-        let B = M.biases[l];
-        let o = [];
+    <style>
+        * {
+            box-sizing: border-box;
+        }
 
-        for (let j = 0; j < B.length; j++) {
-            let s = B[j];
+        body {
+            margin: 0;
+            font-family: Tahoma, Arial, sans-serif;
+            background: #f5f7fb;
+            color: #202638;
+        }
 
-            for (let i = 0; i < z.length; i++) {
-                s += z[i] * W[i][j];
+        .container {
+            width: min(1100px, 94%);
+            margin: auto;
+        }
+
+        header {
+            padding: 45px 0 25px;
+            text-align: center;
+        }
+
+        .logo {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 70px;
+            height: 70px;
+            border-radius: 22px;
+            background: #5b4bdb;
+            color: white;
+            font-size: 32px;
+            margin-bottom: 15px;
+            box-shadow: 0 12px 30px rgba(91, 75, 219, .22);
+        }
+
+        h1 {
+            margin: 5px 0 10px;
+            font-size: 32px;
+        }
+
+        .subtitle {
+            color: #687086;
+            margin: 0 auto;
+            max-width: 650px;
+            line-height: 1.9;
+        }
+
+        .notice {
+            margin: 20px auto;
+            padding: 14px 18px;
+            background: #fff8df;
+            border: 1px solid #f1df9c;
+            border-radius: 14px;
+            color: #735d16;
+            line-height: 1.8;
+            max-width: 900px;
+            font-size: 14px;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: 1.25fr .75fr;
+            gap: 22px;
+            margin: 25px 0 50px;
+        }
+
+        .card {
+            background: white;
+            border-radius: 22px;
+            padding: 25px;
+            box-shadow: 0 10px 35px rgba(32, 38, 56, .07);
+            border: 1px solid #edf0f5;
+        }
+
+        .card h2 {
+            margin-top: 0;
+            font-size: 20px;
+        }
+
+        .field {
+            margin: 22px 0;
+        }
+
+        .field-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 9px;
+        }
+
+        .field-name {
+            font-weight: bold;
+        }
+
+        .value {
+            background: #f0efff;
+            color: #5142c5;
+            padding: 6px 10px;
+            border-radius: 9px;
+            min-width: 65px;
+            text-align: center;
+            font-weight: bold;
+        }
+
+        .description {
+            font-size: 12px;
+            color: #8a91a3;
+            margin-bottom: 9px;
+        }
+
+        input[type="range"] {
+            width: 100%;
+            accent-color: #5b4bdb;
+            cursor: pointer;
+        }
+
+        .range-info {
+            display: flex;
+            justify-content: space-between;
+            color: #9aa1b1;
+            font-size: 11px;
+            margin-top: 4px;
+        }
+
+        button {
+            border: 0;
+            border-radius: 13px;
+            padding: 13px 18px;
+            font-family: inherit;
+            font-size: 14px;
+            cursor: pointer;
+            transition: .2s;
+        }
+
+        button:hover {
+            transform: translateY(-1px);
+        }
+
+        .primary {
+            width: 100%;
+            background: #5b4bdb;
+            color: white;
+            font-weight: bold;
+            font-size: 16px;
+            padding: 15px;
+            box-shadow: 0 10px 25px rgba(91, 75, 219, .2);
+        }
+
+        .secondary {
+            background: #eef0f6;
+            color: #394052;
+        }
+
+        .buttons {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-top: 20px;
+        }
+
+        .result-card {
+            text-align: center;
+            position: sticky;
+            top: 20px;
+            height: fit-content;
+        }
+
+        .ring {
+            width: 210px;
+            height: 210px;
+            border-radius: 50%;
+            margin: 20px auto;
+            background: conic-gradient(#5b4bdb 0deg, #edf0f5 0deg);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+        }
+
+        .ring::before {
+            content: "";
+            position: absolute;
+            width: 165px;
+            height: 165px;
+            background: white;
+            border-radius: 50%;
+        }
+
+        .percentage {
+            position: relative;
+            z-index: 2;
+            font-size: 35px;
+            font-weight: bold;
+            color: #2d3450;
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 9px 16px;
+            border-radius: 30px;
+            background: #f0efff;
+            color: #5142c5;
+            font-weight: bold;
+            margin: 10px 0;
+        }
+
+        .message {
+            color: #687086;
+            line-height: 1.9;
+            font-size: 14px;
+            min-height: 55px;
+        }
+
+        .metrics {
+            margin-top: 25px;
+            border-top: 1px solid #edf0f5;
+            padding-top: 20px;
+            text-align: right;
+        }
+
+        .metric {
+            display: flex;
+            justify-content: space-between;
+            padding: 9px 0;
+            color: #687086;
+            font-size: 14px;
+        }
+
+        .metric strong {
+            color: #2d3450;
+        }
+
+        .loading {
+            color: #687086;
+            font-size: 13px;
+            margin-top: 12px;
+        }
+
+        footer {
+            text-align: center;
+            color: #9299a9;
+            font-size: 12px;
+            padding: 20px 0 40px;
+        }
+
+        @media (max-width: 800px) {
+            .grid {
+                grid-template-columns: 1fr;
             }
 
-            o.push(
-                l === M.weights.length - 1
-                    ? s
-                    : relu(s)
+            .result-card {
+                position: static;
+            }
+
+            h1 {
+                font-size: 25px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<header>
+    <div class="container">
+
+        <div class="logo">❤</div>
+
+        <h1>نبض‌یار</h1>
+
+        <p class="subtitle">
+            سامانه آموزشی تحلیل احتمال آریتمی قلبی
+            با استفاده از مدل یادگیری ماشین
+        </p>
+
+        <div class="notice">
+            این سامانه صرفاً برای اهداف آموزشی و نمایش عملکرد مدل
+            طراحی شده است و جایگزین تشخیص پزشک نیست.
+        </div>
+
+    </div>
+</header>
+
+
+<main class="container">
+
+    <div class="grid">
+
+        <!-- INPUTS -->
+        <section class="card">
+
+            <h2>اطلاعات بیمار</h2>
+
+            <div class="field">
+                <div class="field-top">
+                    <span class="field-name">ضربان قلب</span>
+                    <span class="value" id="value0">80</span>
+                </div>
+
+                <div class="description">
+                    Heart Rate (bpm)
+                </div>
+
+                <input
+                    id="f0"
+                    type="range"
+                    min="40"
+                    max="180"
+                    value="80"
+                    step="1"
+                >
+
+                <div class="range-info">
+                    <span>40</span>
+                    <span>180</span>
+                </div>
+            </div>
+
+
+            <div class="field">
+                <div class="field-top">
+                    <span class="field-name">فاصله PR</span>
+                    <span class="value" id="value1">160</span>
+                </div>
+
+                <div class="description">
+                    PR Interval (ms)
+                </div>
+
+                <input
+                    id="f1"
+                    type="range"
+                    min="80"
+                    max="260"
+                    value="160"
+                    step="1"
+                >
+
+                <div class="range-info">
+                    <span>80</span>
+                    <span>260</span>
+                </div>
+            </div>
+
+
+            <div class="field">
+                <div class="field-top">
+                    <span class="field-name">مدت QRS</span>
+                    <span class="value" id="value2">90</span>
+                </div>
+
+                <div class="description">
+                    QRS Duration (ms)
+                </div>
+
+                <input
+                    id="f2"
+                    type="range"
+                    min="50"
+                    max="180"
+                    value="90"
+                    step="1"
+                >
+
+                <div class="range-info">
+                    <span>50</span>
+                    <span>180</span>
+                </div>
+            </div>
+
+
+            <div class="field">
+                <div class="field-top">
+                    <span class="field-name">فاصله QT</span>
+                    <span class="value" id="value3">430</span>
+                </div>
+
+                <div class="description">
+                    QT Interval (ms)
+                </div>
+
+                <input
+                    id="f3"
+                    type="range"
+                    min="250"
+                    max="600"
+                    value="430"
+                    step="1"
+                >
+
+                <div class="range-info">
+                    <span>250</span>
+                    <span>600</span>
+                </div>
+            </div>
+
+
+            <div class="field">
+                <div class="field-top">
+                    <span class="field-name">تغییرپذیری RR</span>
+                    <span class="value" id="value4">45</span>
+                </div>
+
+                <div class="description">
+                    RR Variability
+                </div>
+
+                <input
+                    id="f4"
+                    type="range"
+                    min="0"
+                    max="100"
+                    value="45"
+                    step="1"
+                >
+
+                <div class="range-info">
+                    <span>0</span>
+                    <span>100</span>
+                </div>
+            </div>
+
+
+            <div class="field">
+                <div class="field-top">
+                    <span class="field-name">ارتفاع ST</span>
+                    <span class="value" id="value5">0.12</span>
+                </div>
+
+                <div class="description">
+                    ST Elevation
+                </div>
+
+                <input
+                    id="f5"
+                    type="range"
+                    min="-1"
+                    max="3"
+                    value="0.12"
+                    step="0.01"
+                >
+
+                <div class="range-info">
+                    <span>-1</span>
+                    <span>3</span>
+                </div>
+            </div>
+
+
+            <div class="field">
+                <div class="field-top">
+                    <span class="field-name">سن بیمار</span>
+                    <span class="value" id="value6">48</span>
+                </div>
+
+                <div class="description">
+                    Patient Age (years)
+                </div>
+
+                <input
+                    id="f6"
+                    type="range"
+                    min="1"
+                    max="100"
+                    value="48"
+                    step="1"
+                >
+
+                <div class="range-info">
+                    <span>1</span>
+                    <span>100</span>
+                </div>
+            </div>
+
+
+            <div class="field">
+                <div class="field-top">
+                    <span class="field-name">شاخص توده بدنی</span>
+                    <span class="value" id="value7">26</span>
+                </div>
+
+                <div class="description">
+                    BMI
+                </div>
+
+                <input
+                    id="f7"
+                    type="range"
+                    min="10"
+                    max="50"
+                    value="26"
+                    step="0.1"
+                >
+
+                <div class="range-info">
+                    <span>10</span>
+                    <span>50</span>
+                </div>
+            </div>
+
+
+            <button class="primary" onclick="predict()">
+                تحلیل اطلاعات
+            </button>
+
+
+            <div class="buttons">
+
+                <button class="secondary" onclick="sample()">
+                    نمونه آزمایشی
+                </button>
+
+                <button class="secondary" onclick="resetForm()">
+                    بازنشانی
+                </button>
+
+            </div>
+
+            <div class="loading" id="modelStatus">
+                در حال بارگذاری مدل...
+            </div>
+
+        </section>
+
+
+        <!-- RESULT -->
+        <section class="card result-card">
+
+            <h2>نتیجه تحلیل</h2>
+
+            <div class="ring" id="ring">
+
+                <div class="percentage" id="pct">
+                    0.0%
+                </div>
+
+            </div>
+
+            <div class="badge" id="badge">
+                آماده تحلیل
+            </div>
+
+            <p class="message" id="msg">
+                مقادیر را وارد کنید و روی «تحلیل اطلاعات» کلیک کنید.
+            </p>
+
+
+            <div class="metrics">
+
+                <div class="metric">
+                    <span>Accuracy</span>
+                    <strong id="accuracy">—</strong>
+                </div>
+
+                <div class="metric">
+                    <span>Precision</span>
+                    <strong id="precision">—</strong>
+                </div>
+
+                <div class="metric">
+                    <span>Recall</span>
+                    <strong id="recall">—</strong>
+                </div>
+
+                <div class="metric">
+                    <span>ROC-AUC</span>
+                    <strong id="auc">—</strong>
+                </div>
+
+            </div>
+
+        </section>
+
+    </div>
+
+</main>
+
+
+<footer>
+    نبض‌یار — پروژه آموزشی تشخیص آریتمی با یادگیری ماشین
+</footer>
+
+
+<script>
+
+let M = null;
+
+
+/* -----------------------------
+   Helper functions
+----------------------------- */
+
+function relu(x) {
+    return Math.max(0, x);
+}
+
+
+function sigmoid(x) {
+    return 1 / (1 + Math.exp(-x));
+}
+
+
+/*
+   Some versions of the generated model
+   may use "sig" instead of "sigmoid".
+   This keeps the code simple and safe.
+*/
+function safeSigmoid(x) {
+    if (x > 40) return 1;
+    if (x < -40) return 0;
+
+    return sigmoid(x);
+}
+
+
+/* -----------------------------
+   Show slider values
+----------------------------- */
+
+function updateValue(index) {
+
+    const input = document.getElementById("f" + index);
+    const output = document.getElementById("value" + index);
+
+    if (!input || !output) return;
+
+    let value = Number(input.value);
+
+    if (index === 7) {
+        output.textContent = value.toFixed(1);
+    }
+    else if (index === 5) {
+        output.textContent = value.toFixed(2);
+    }
+    else {
+        output.textContent = value;
+    }
+}
+
+
+/* -----------------------------
+   Connect sliders
+----------------------------- */
+
+for (let i = 0; i < 8; i++) {
+
+    const input = document.getElementById("f" + i);
+
+    if (input) {
+
+        input.addEventListener("input", function () {
+            updateValue(i);
+        });
+
+        updateValue(i);
+    }
+}
+
+
+/* -----------------------------
+   Load model
+----------------------------- */
+
+async function loadModel() {
+
+    const status = document.getElementById("modelStatus");
+
+    try {
+
+        const response = await fetch("model/model.json");
+
+        if (!response.ok) {
+            throw new Error(
+                "Model file could not be loaded: " + response.status
             );
         }
 
-        z = o;
-    }
+        M = await response.json();
 
-    // Probability
-    let q = sig(z[0]);
+        status.textContent = "مدل با موفقیت بارگذاری شد ✓";
+        status.style.color = "#3d8b63";
 
-    // Convert to percentage without rounding everything to 0
-    let percent = q * 100;
 
-    pct.textContent = percent.toFixed(1) + "%";
+        /*
+           Show model metrics if they exist
+        */
 
-    // Ring
-    let angle = Math.max(0, Math.min(360, percent * 3.6));
+        if (M.metrics) {
 
-    ring.style.background =
-        `conic-gradient(#5b4bdb ${angle}deg, #edf0f5 0deg)`;
+            if (M.metrics.accuracy !== undefined) {
+                document.getElementById("accuracy").textContent =
+                    (M.metrics.accuracy * 100).toFixed(1) + "%";
+            }
 
-    // Use model threshold if available
-    let threshold = M.threshold ?? 0.5;
+            if (M.metrics.precision !== undefined) {
+                document.getElementById("precision").textContent =
+                    (M.metrics.precision * 100).toFixed(1) + "%";
+            }
 
-    if (q >= threshold) {
-        badge.textContent = "ریسک بالاتر";
-        msg.textContent =
-            "خروجی مدل بالاتر از آستانه تشخیص قرار دارد.";
-    } else {
-        badge.textContent = "ریسک پایین‌تر";
-        msg.textContent =
-            "خروجی مدل پایین‌تر از آستانه تشخیص قرار دارد.";
+            if (M.metrics.recall !== undefined) {
+                document.getElementById("recall").textContent =
+                    (M.metrics.recall * 100).toFixed(1) + "%";
+            }
+
+            if (M.metrics.roc_auc !== undefined) {
+                document.getElementById("auc").textContent =
+                    Number(M.metrics.roc_auc).toFixed(3);
+            }
+        }
+
+    } catch (error) {
+
+        console.error(error);
+
+        status.textContent =
+            "خطا در بارگذاری مدل. پروژه را با Local Server اجرا کنید.";
+
+        status.style.color = "#c0392b";
     }
 }
-function sample() {
-    const sampleValues = [
-        95,     // heart_rate
-        160,    // pr_interval
-        90,     // qrs_duration
-        430,    // qt_interval
-        45,     // rr_variability
-        0.12,   // st_elevation
-        48,     // patient_age
-        26      // bmi
-    ];
 
-    sampleValues.forEach((v, i) => {
+
+/* -----------------------------
+   Prediction
+----------------------------- */
+
+function predict() {
+
+    if (!M) {
+
+        alert(
+            "مدل هنوز بارگذاری نشده است.\n" +
+            "چند لحظه صبر کنید و دوباره امتحان کنید."
+        );
+
+        return;
+    }
+
+
+    /*
+       Read exactly 8 features
+    */
+
+    const x = [];
+
+    for (let i = 0; i < 8; i++) {
+
         const input = document.getElementById("f" + i);
 
-        if (input) {
-            input.value = v;
-            show(i);
+        if (!input) {
+            alert("خطا در خواندن ورودی شماره " + (i + 1));
+            return;
         }
+
+        x.push(Number(input.value));
+    }
+
+
+    /*
+       Validate model parameters
+    */
+
+    if (!M.mean || !M.scale || !M.weights || !M.biases) {
+
+        alert(
+            "ساختار model.json کامل نیست.\n" +
+            "لطفاً فایل model.json را بررسی کنید."
+        );
+
+        return;
+    }
+
+
+    /*
+       StandardScaler
+    */
+
+    let z = x.map(function (value, i) {
+
+        return (
+            (value - Number(M.mean[i])) /
+            Number(M.scale[i])
+        );
+
     });
+
+
+    /*
+       Neural network
+    */
+
+    for (let layer = 0; layer < M.weights.length; layer++) {
+
+        const W = M.weights[layer];
+        const B = M.biases[layer];
+
+        const output = [];
+
+
+        for (let neuron = 0; neuron < B.length; neuron++) {
+
+            let sum = Number(B[neuron]);
+
+
+            for (let input = 0; input < z.length; input++) {
+
+                sum +=
+                    Number(z[input]) *
+                    Number(W[input][neuron]);
+
+            }
+
+
+            /*
+               Hidden layers = ReLU
+               Output layer = Linear
+            */
+
+            if (layer === M.weights.length - 1) {
+
+                output.push(sum);
+
+            } else {
+
+                output.push(relu(sum));
+
+            }
+
+        }
+
+        z = output;
+    }
+
+
+    /*
+       Convert output to probability
+    */
+
+    const rawOutput = Number(z[0]);
+
+    const probability = safeSigmoid(rawOutput);
+
+
+    /*
+       Percentage
+       DO NOT use Math.round here.
+    */
+
+    const percentage = probability * 100;
+
+
+    /*
+       Display percentage
+    */
+
+    document.getElementById("pct").textContent =
+        percentage.toFixed(1) + "%";
+
+
+    /*
+       Ring
+    */
+
+    const angle =
+        Math.max(
+            0,
+            Math.min(
+                360,
+                percentage * 3.6
+            )
+        );
+
+
+    document.getElementById("ring").style.background =
+        "conic-gradient(" +
+        "#5b4bdb " +
+        angle +
+        "deg, " +
+        "#edf0f5 " +
+        "0deg)";
+
+
+    /*
+       Threshold
+    */
+
+    const threshold =
+        M.threshold !== undefined
+            ? Number(M.threshold)
+            : 0.5;
+
+
+    const badge =
+        document.getElementById("badge");
+
+    const message =
+        document.getElementById("msg");
+
+
+    /*
+       Classification
+    */
+
+    if (probability >= threshold) {
+
+        badge.textContent =
+            "ریسک بالاتر";
+
+        message.textContent =
+            "خروجی مدل از آستانه تشخیص بالاتر است. " +
+            "این نتیجه صرفاً آموزشی است و تشخیص پزشکی محسوب نمی‌شود.";
+
+    } else {
+
+        badge.textContent =
+            "ریسک پایین‌تر";
+
+        message.textContent =
+            "خروجی مدل پایین‌تر از آستانه تشخیص است. " +
+            "این نتیجه صرفاً آموزشی است و تشخیص پزشکی محسوب نمی‌شود.";
+    }
+
+
+    /*
+       Console information for debugging
+    */
+
+    console.log("Input:", x);
+    console.log("Raw output:", rawOutput);
+    console.log("Probability:", probability);
+    console.log("Percentage:", percentage);
+    console.log("Threshold:", threshold);
+}
+
+
+/* -----------------------------
+   Sample
+----------------------------- */
+
+function sample() {
+
+    const sampleValues = [
+        95,
+        160,
+        90,
+        430,
+        45,
+        0.12,
+        48,
+        26
+    ];
+
+
+    for (let i = 0; i < 8; i++) {
+
+        const input =
+            document.getElementById("f" + i);
+
+        if (input) {
+
+            input.value =
+                sampleValues[i];
+
+            updateValue(i);
+        }
+    }
+
 
     predict();
 }
-</script></body></html>
+
+
+/* -----------------------------
+   Reset
+----------------------------- */
+
+function resetForm() {
+
+    const defaultValues = [
+        80,
+        160,
+        90,
+        430,
+        45,
+        0.12,
+        48,
+        26
+    ];
+
+
+    for (let i = 0; i < 8; i++) {
+
+        const input =
+            document.getElementById("f" + i);
+
+        if (input) {
+
+            input.value =
+                defaultValues[i];
+
+            updateValue(i);
+        }
+    }
+
+
+    document.getElementById("pct").textContent =
+        "0.0%";
+
+
+    document.getElementById("ring").style.background =
+        "conic-gradient(#5b4bdb 0deg, #edf0f5 0deg)";
+
+
+    document.getElementById("badge").textContent =
+        "آماده تحلیل";
+
+
+    document.getElementById("msg").textContent =
+        "مقادیر را وارد کنید و روی «تحلیل اطلاعات» کلیک کنید.";
+}
+
+
+/* -----------------------------
+   Start
+----------------------------- */
+
+loadModel();
+
+</script>
+
+</body>
+</html>
+```
