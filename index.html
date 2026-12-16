@@ -7,6 +7,87 @@ let M, meta={heart_rate:["ضربان قلب",40,180,"bpm"],pr_interval:["فاص�
 async function init(){M=await fetch("model/model.json").then(x=>x.json());M.features.forEach((f,i)=>{let q=meta[f],mid=(q[1]+q[2])/2,d=document.createElement("div");d.className="field";d.innerHTML=`<label><span>${q[0]} (${q[3]})</span><span id="v${i}" class="val">${mid.toFixed(1)}</span></label><input id="f${i}" type="range" min="${q[1]}" max="${q[2]}" step=".1" value="${mid}" oninput="show(${i})"><div class="limits"><span>${q[1]}</span><span>${q[2]}</span></div>`;box.appendChild(d)});a.textContent=(M.metrics.accuracy*100).toFixed(1)+"%";p.textContent=(M.metrics.precision*100).toFixed(1)+"%";r.textContent=(M.metrics.recall*100).toFixed(1)+"%";u.textContent=M.metrics.roc_auc.toFixed(3)}
 function show(i){document.getElementById("v"+i).textContent=(+document.getElementById("f"+i).value).toFixed(1)}
 function relu(x){return Math.max(0,x)}function sig(x){return 1/(1+Math.exp(-Math.max(-40,Math.min(40,x))))}
-function predict(){let x=M.features.map((_,i)=>+document.getElementById("f"+i).value),z=x.map((v,i)=>(v-M.mean[i])/M.scale[i]);for(let l=0;l<M.weights.length;l++){let W=M.weights[l],B=M.biases[l],o=[];for(let j=0;j<B.length;j++){let s=B[j];for(let i=0;i<z.length;i++)s+=z[i]*W[i][j];o.push(l==M.weights.length-1?s:relu(s))}z=o}let q=sig(z[0]),n=Math.round(q*100);pct.textContent=n+"%";ring.style.background=`conic-gradient(#5b4bdb ${n*3.6}deg,#edf0f5 0deg)`;badge.textContent=q>=.5?"ریسک بالاتر":"ریسک پایین‌تر";msg.textContent=q>=.5?"خروجی مدل از آستانه ۵۰٪ بالاتر است.":"خروجی مدل پایین‌تر از آستانه ۵۰٪ است."}
-function sample(){[95,160,90,430,45,.12,48,26].forEach((v,i)=>{document.getElementById("f"+i).value=v;show(i)});predict()}function resetAll(){M.features.forEach((_,i)=>{let e=document.getElementById("f"+i);e.value=(+e.min + +e.max)/2;show(i)});pct.textContent="--%";badge.textContent="آماده تحلیل";msg.textContent="مقادیر را تنظیم و تحلیل را اجرا کنید.";ring.style.background="conic-gradient(#5b4bdb 0deg,#edf0f5 0deg)"}init();
+function predict() {
+    let x = M.features.map((_, i) =>
+        +document.getElementById("f" + i).value
+    );
+
+    // Standardization
+    let z = x.map((v, i) =>
+        (v - M.mean[i]) / M.scale[i]
+    );
+
+    // Neural network forward pass
+    for (let l = 0; l < M.weights.length; l++) {
+        let W = M.weights[l];
+        let B = M.biases[l];
+        let o = [];
+
+        for (let j = 0; j < B.length; j++) {
+            let s = B[j];
+
+            for (let i = 0; i < z.length; i++) {
+                s += z[i] * W[i][j];
+            }
+
+            o.push(
+                l === M.weights.length - 1
+                    ? s
+                    : relu(s)
+            );
+        }
+
+        z = o;
+    }
+
+    // Probability
+    let q = sig(z[0]);
+
+    // Convert to percentage without rounding everything to 0
+    let percent = q * 100;
+
+    pct.textContent = percent.toFixed(1) + "%";
+
+    // Ring
+    let angle = Math.max(0, Math.min(360, percent * 3.6));
+
+    ring.style.background =
+        `conic-gradient(#5b4bdb ${angle}deg, #edf0f5 0deg)`;
+
+    // Use model threshold if available
+    let threshold = M.threshold ?? 0.5;
+
+    if (q >= threshold) {
+        badge.textContent = "ریسک بالاتر";
+        msg.textContent =
+            "خروجی مدل بالاتر از آستانه تشخیص قرار دارد.";
+    } else {
+        badge.textContent = "ریسک پایین‌تر";
+        msg.textContent =
+            "خروجی مدل پایین‌تر از آستانه تشخیص قرار دارد.";
+    }
+}
+function sample() {
+    const sampleValues = [
+        95,     // heart_rate
+        160,    // pr_interval
+        90,     // qrs_duration
+        430,    // qt_interval
+        45,     // rr_variability
+        0.12,   // st_elevation
+        48,     // patient_age
+        26      // bmi
+    ];
+
+    sampleValues.forEach((v, i) => {
+        const input = document.getElementById("f" + i);
+
+        if (input) {
+            input.value = v;
+            show(i);
+        }
+    });
+
+    predict();
+}
 </script></body></html>
